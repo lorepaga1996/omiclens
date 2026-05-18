@@ -542,11 +542,13 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 
 <!-- ───────────────────────────────────────────────────────────── -->
-<!-- ── OmicLens boot: ES module bridge + legacy classic script ── -->
+<!-- ── OmicLens boot: pure ES modules ─────────────────────────── -->
 <!--                                                                -->
-<!-- boot.js (ES module) imports core/* and exposes the results as  -->
-<!-- window.* globals, then dynamically loads legacy.js (classic)   -->
-<!-- which contains the not-yet-refactored plot renderers & UI.     -->
+<!-- boot.js (ES module) imports the full app graph:               -->
+<!--   core/* (state, utils, ui-bootstrap, session-glue, …)        -->
+<!--   ui/*   (plot-chat, gene-search, report-modal, sidebar, …)   -->
+<!--   plots/* (18 plot renderers as named exports)                -->
+<!-- and bridges them onto window.* for HTML onclick handlers.     -->
 <!-- ───────────────────────────────────────────────────────────── -->
 <script type="module" src="js/boot.js"></script>
 

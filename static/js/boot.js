@@ -1,19 +1,20 @@
 /**
  * OmicLens — js/boot.js
  * Entry point loaded as <script type="module">.
- * Imports ES modules and exposes them as globals on `window` so that
- * the legacy code still in index.html (plot renderers, linking, export)
- * can use them without being refactored yet.
  *
- * This bridge is TEMPORARY and shrinks with every refactor step.
- * Target end state: this file does nothing except `import './ui/sidebar.js'`
- * or similar top-level initialiser, and everything else lives in modules.
+ * Imports the full app graph (core/, ui/, plots/) and bridges named
+ * exports onto window.* so that HTML `onclick="..."` attributes keep
+ * working. As the HTML migrates to addEventListener, the window.*
+ * bridge can shrink further.
  *
- * Refactor progress:
- *   [x] Step 1 — core/   extracted
- *   [ ] Step 2 — ui/     (upload modal, report modal, gene inspector, …)
- *   [ ] Step 3 — plots/  (18 renderers)
- *   [ ] Step 4 — linking, export, boot proper
+ * Refactor history:
+ *   [x] Step 1 — core/ extracted (state, utils, meta, demo-data, csv-adapter, api, ui-bootstrap)
+ *   [x] Step 2 — XSS hardening across legacy.js
+ *   [x] Step 3 — ui/ extracted (plot-chat, gene-search, gene-inspector, report-modal, sidebar)
+ *   [x] Step 4 — plots/ extracted (18 plot renderers)
+ *   [x] Step 5 — legacy.js eliminated; remnants split into:
+ *                  ui/integration-modal, ui/plot-export, ui/report-renderers,
+ *                  core/session-glue, core/legacy-glue
  */
 
 import { PALS, state, userData, setPal, setCur, setData, subscribe, P, uid, getParsedCSV, setParsedCSV } from './core/state.js';
@@ -242,22 +243,45 @@ window.__omicBootReady = true;
 //   1. All window.* bridge properties are defined first.
 //   2. legacy.js has synchronous access to d3, Chart, Session, Security,
 //      which were loaded via earlier <script src=…> tags in index.html
-//      (regular scripts have already executed by the time this runs).
-//
-// If you're refactoring a chunk OUT of legacy.js into a real module,
-// remove the corresponding bridge line above AND delete that chunk
-// from legacy.js in the same commit.
-(function loadLegacy() {
-  const s = document.createElement('script');
-  s.src   = 'js/legacy.js';
-  s.async = false;   // preserve execution order w.r.t. anything else we append later
-  s.onerror = () => {
-    console.error('[OmicLens] Failed to load js/legacy.js');
-    // Surface a visible error so the blank page isn't mysterious
-    document.body.insertAdjacentHTML('beforeend',
-      '<div style="position:fixed;top:0;left:0;right:0;background:#7a1020;color:#fff;padding:10px 20px;font-family:monospace;font-size:12px;z-index:99999">' +
-      'OmicLens boot error: could not load js/legacy.js — see console.' +
-      '</div>');
-  };
-  document.head.appendChild(s);
-})();
+// ── Step 5 modules (final batch) ─────────────────────────
+// These replaced the last remnants of legacy.js. The dynamic-loader for
+// js/legacy.js below was removed — every chunk is now a real ES module.
+import * as integrationModal from './ui/integration-modal.js';
+import * as plotExport       from './ui/plot-export.js';
+import * as reportRenderers  from './ui/report-renderers.js';
+import * as sessionGlue      from './core/session-glue.js';
+import * as legacyGlue       from './core/legacy-glue.js';
+
+// Integration modal
+window.openIntegration  = integrationModal.openIntegration;
+window.closeIntegration = integrationModal.closeIntegration;
+
+// Per-plot export buttons (header)
+window.xsvg              = plotExport.xsvg;
+window.xpng              = plotExport.xpng;
+window.xcsv              = plotExport.xcsv;
+window.printReport       = plotExport.printReport;
+window._downloadSvgAsPng = plotExport._downloadSvgAsPng;
+
+// Report-internal renderers (used by exportReport)
+window._renderReportCircos = reportRenderers._renderReportCircos;
+window._renderReportUpset  = reportRenderers._renderReportUpset;
+
+// Session persistence
+window._sessionSave     = sessionGlue._sessionSave;
+window._sessionRestore  = sessionGlue._sessionRestore;
+window.deleteCurrentData = sessionGlue.deleteCurrentData;
+
+// Legacy-glue (drop zone, domain selector, auth, AI decorators, export builder)
+window._authHeaders        = legacyGlue._authHeaders;
+window._buildExportFromDOM = legacyGlue._buildExportFromDOM;
+window._fetchCSS           = legacyGlue._fetchCSS;
+
+// ── Decorator installers (MUST run AFTER all window.* bridges above) ──
+// These wrap the bridged functions (applyData, clearData, buildPals,
+// generateAIReport, interpretPlot, exportReport) to add session save
+// and domain-injection side-effects.
+legacyGlue.installPersistenceDecorators();
+legacyGlue.installAIDomainDecorators();
+legacyGlue.installExportReportDecorator();
+// legacy.js no longer loaded — everything is modular now.

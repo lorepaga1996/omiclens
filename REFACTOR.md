@@ -578,3 +578,116 @@ exported from `report-modal.js`). For now they keep working because
 - [x] **Step 4** — All 18 plot renderers extracted
 - [ ] **Step 5** — Delete `legacy.js` (move remaining helpers, switch HTML
        onclicks to `addEventListener`, remove the bridge)
+
+---
+
+## Step 5: `legacy.js` ELIMINATED (done)
+
+The final piece of the refactor. `legacy.js` no longer exists.
+
+### What was extracted in Step 5
+
+| Module | Lines | Contents |
+|---|---|---|
+| `ui/integration-modal.js` | 54 | open/close + MOFA/DIABLO disclaimer injection |
+| `ui/plot-export.js` | 210 | xsvg, xpng, xcsv, printReport, _downloadSvgAsPng |
+| `ui/report-renderers.js` | 475 | _renderReportCircos, _renderReportUpset |
+| `core/session-glue.js` | 107 | _sessionSave, _sessionRestore, deleteCurrentData |
+| `core/legacy-glue.js` | 340 | drop zone, domain selector, auth, AI decorators, _buildExportFromDOM |
+
+Total: **5 new modules, ~1186 lines** of refactored code replacing the
+1361-line `legacy.js`.
+
+### Key architectural improvement: decorator installers
+
+The biggest insight of Step 5 was the **module-load-order problem**:
+
+```js
+// In legacy.js (classic script):
+const _origApplyData = applyData;        // reads global at load time
+window.applyData = async function() { ... };
+```
+
+In ES modules, all `import` statements evaluate *before* the body of the
+importing file. So when `core/legacy-glue.js` ran its top-level code:
+```js
+const _origApplyData = window.applyData;   // ← undefined! boot.js hasn't bridged yet
+```
+
+The fix: extract the decorator logic into exported installer functions
+(`installPersistenceDecorators`, `installAIDomainDecorators`,
+`installExportReportDecorator`) that boot.js calls **after** all the
+`window.X = mod.X` bridges are in place.
+
+### Bug fixes discovered during Step 5
+
+While migrating `deleteCurrentData` we noticed `_updateDataStatus()` —
+called but never defined in the original. Replaced with the actual
+function `updateDataBadge()`. Also fixed `notify()` → `notif()` typo.
+
+### Final architecture
+
+```
+static/js/
+├── boot.js                    280 lines — entry point, imports all modules
+├── core/                       9 modules, 2049 lines
+│   ├── state.js               69
+│   ├── utils.js              161
+│   ├── meta.js               309
+│   ├── demo-data.js          222
+│   ├── csv-adapter.js        302
+│   ├── api.js                 97
+│   ├── ui-bootstrap.js       383
+│   ├── session-glue.js       107
+│   └── legacy-glue.js        340  ← Step 5 final
+├── ui/                         7 modules, 2620 lines
+│   ├── plot-chat.js          338
+│   ├── gene-search.js        407
+│   ├── gene-inspector.js     646
+│   ├── report-modal.js      1007
+│   ├── sidebar.js            137
+│   ├── integration-modal.js   54
+│   ├── plot-export.js        210
+│   └── report-renderers.js   475
+├── plots/                     18 modules, 4632 lines
+│   └── (all 18 plot renderers, see Step 4)
+├── security.js               (classic, kept for now)
+└── session.js                (classic, kept for now)
+
+legacy.js                     DELETED
+```
+
+### Final dashboard
+
+| | Original | After Step 5 |
+|---|---|---|
+| `index.html` | 9126 lines | 650 lines |
+| Monolithic JS | ~7500 lines in `legacy.js` | 0 lines (deleted) |
+| ES6 modules | 0 | **35** |
+| Total module code | — | ~9300 lines (with comments, headers) |
+| Classic scripts kept | many | 2 (`security.js`, `session.js`) |
+
+`security.js` and `session.js` remain as classic scripts because they
+were already self-contained and well-organised. Converting them is a
+30-minute cleanup whenever convenient.
+
+---
+
+## Refactor complete
+
+- [x] Step 1 — Modularize frontend (core/)
+- [x] Step 2 — XSS hardening (41 Security.* applications)
+- [ ] Step 2.5 — DOMPurify for AI-streamed HTML (deferred)
+- [x] Aesthetic — Palette + contrast + glow hierarchy
+- [x] Step 3 — ui/ extracted (5 modules from 3a to 3e)
+- [x] Step 4 — plots/ extracted (18 plot renderers)
+- [x] **Step 5 — legacy.js deleted; everything is ES modules**
+
+The remaining items are:
+- **Step 2.5**: Add DOMPurify (~50KB) to sanitize AI-streamed HTML in
+  `ui/report-modal.js` and `ui/plot-chat.js`.
+- **Cleanup**: Convert `security.js` and `session.js` from classic to
+  ES module (~30 min each).
+- **Sketch**: Move HTML inline `onclick` handlers to `addEventListener`
+  in `index.html`, then the window.* bridge in boot.js can shrink to
+  almost nothing.

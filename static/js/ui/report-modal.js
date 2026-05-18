@@ -988,7 +988,10 @@ export async function downloadReportHTML() {
   var btn = document.getElementById('export-html-btn');
   if (btn) { btn.disabled = true; btn.textContent = '⏳ Building…'; }
   try {
-    var html = await _buildExportFromDOM();
+    if (typeof window._buildExportFromDOM !== 'function') {
+      throw new Error('Export builder not loaded');
+    }
+    var html = await window._buildExportFromDOM();
     var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     var url  = URL.createObjectURL(blob);
     var a    = document.createElement('a');
