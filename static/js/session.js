@@ -1,7 +1,21 @@
 /**
  * OmicLens — Session Persistence (js/session.js)
- * Saves loaded CSVs, palette, current plot, and report snapshots
- * to IndexedDB so they survive page refresh.
+ *
+ * Manages multiple named sessions in IndexedDB. Each session is a
+ * self-contained workspace with its own loaded CSVs, report snapshots,
+ * and app state (palette, current plot).
+ *
+ * Storage layout (single object store `session`):
+ *   meta                      → [{id, name, createdAt, updatedAt, description}, ...]
+ *   currentSessionId          → "<uuid>"   (last opened, restored on app start)
+ *   s_<sid>_ud_<plotKey>      → { raw, colMap }
+ *   s_<sid>_app_state         → { cur, PAL }
+ *   s_<sid>_snaps             → { plotKey: snapshot, ... }
+ *
+ * Retro-compatibility:
+ *   On first load, if old global keys (`ud_*`, `app_state`, `report_snaps`)
+ *   are detected but no `meta` exists, we migrate them into a session
+ *   called "Imported (legacy)" and set it as current.
  */
 
 const Session = (() => {
@@ -10,7 +24,7 @@ const Session = (() => {
   const STORE      = 'session';
   let _db = null;
 
-  // ── Open DB ───────────────────────────────────────────────────
+  // ── IndexedDB primitives ──────────────────────────────────────
   async function open() {
     if (_db) return _db;
     return new Promise((resolve, reject) => {
@@ -26,7 +40,6 @@ const Session = (() => {
     });
   }
 
-  // ── Generic get/set ───────────────────────────────────────────
   async function get(key) {
     const db = await open();
     return new Promise((resolve, reject) => {
@@ -67,104 +80,294 @@ const Session = (() => {
     });
   }
 
-  // ── High-level API ────────────────────────────────────────────
+  // ── Session metadata ─────────────────────────────────────────
+  function _uuid() {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+      const r = Math.random() * 16 | 0;
+      return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+    });
+  }
 
-  /**
-   * Persist a loaded CSV for a given plot key.
-   * Stores { raw: {headers, data}, colMap } — same shape as userData[key].
-   * NOTE: raw.data is an array of string arrays (no File objects), safe to serialize.
-   */
+  async function _readMeta()  { return (await get('meta')) || []; }
+  async function _writeMeta(m) { await set('meta', m); }
+
+  async function _bumpUpdatedAt(sid) {
+    const meta = await _readMeta();
+    const entry = meta.find(s => s.id === sid);
+    if (entry) {
+      entry.updatedAt = Date.now();
+      await _writeMeta(meta);
+    }
+  }
+
+  // Migrate legacy single-session layout on first load.
+  async function _migrateLegacyIfNeeded() {
+    const meta = await _readMeta();
+    if (meta.length > 0) return;
+
+    const allKeys = await keys();
+    const legacyUd    = allKeys.filter(k => typeof k === 'string' && k.startsWith('ud_'));
+    const hasAppState = allKeys.includes('app_state');
+    const hasSnaps    = allKeys.includes('report_snaps');
+    if (legacyUd.length === 0 && !hasAppState && !hasSnaps) return;
+
+    const sid = _uuid();
+    const now = Date.now();
+    const session = {
+      id: sid,
+      name: 'Imported (legacy)',
+      description: 'Migrated from a previous OmicLens session.',
+      createdAt: now,
+      updatedAt: now,
+    };
+    for (const oldKey of legacyUd) {
+      const plotKey = oldKey.slice(3);
+      const ud = await get(oldKey);
+      await set(`s_${sid}_ud_${plotKey}`, ud);
+      await del(oldKey);
+    }
+    if (hasAppState) {
+      await set(`s_${sid}_app_state`, await get('app_state'));
+      await del('app_state');
+    }
+    if (hasSnaps) {
+      await set(`s_${sid}_snaps`, await get('report_snaps'));
+      await del('report_snaps');
+    }
+    await _writeMeta([session]);
+    await set('currentSessionId', sid);
+  }
+
+  async function _ensureUntitled() {
+    const meta = await _readMeta();
+    if (meta.length > 0) return meta[0].id;
+    const sid = _uuid();
+    const now = Date.now();
+    const session = {
+      id: sid,
+      name: 'Untitled',
+      description: '',
+      createdAt: now,
+      updatedAt: now,
+    };
+    await _writeMeta([session]);
+    await set('currentSessionId', sid);
+    return sid;
+  }
+
+  // ── Public session-management API ─────────────────────────────
+
+  async function listSessions() {
+    await _migrateLegacyIfNeeded();
+    const meta = await _readMeta();
+    if (meta.length === 0) {
+      await _ensureUntitled();
+      return await _readMeta();
+    }
+    return meta.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  }
+
+  async function getCurrentSessionId() {
+    await _migrateLegacyIfNeeded();
+    let sid = await get('currentSessionId');
+    if (!sid) sid = await _ensureUntitled();
+    const meta = await _readMeta();
+    if (!meta.find(s => s.id === sid)) {
+      sid = meta.length > 0 ? meta[0].id : await _ensureUntitled();
+      await set('currentSessionId', sid);
+    }
+    return sid;
+  }
+
+  async function getCurrentSession() {
+    const sid = await getCurrentSessionId();
+    const meta = await _readMeta();
+    return meta.find(s => s.id === sid) || null;
+  }
+
+  async function setCurrentSessionId(sid) {
+    const meta = await _readMeta();
+    if (!meta.find(s => s.id === sid)) throw new Error('Unknown session: ' + sid);
+    await set('currentSessionId', sid);
+  }
+
+  async function createSession(name, description) {
+    const sid = _uuid();
+    const now = Date.now();
+    const session = {
+      id: sid,
+      name: (name || 'New session').slice(0, 200),
+      description: (description || '').slice(0, 1000),
+      createdAt: now,
+      updatedAt: now,
+    };
+    const meta = await _readMeta();
+    meta.push(session);
+    await _writeMeta(meta);
+    return session;
+  }
+
+  async function renameSession(sid, name, description) {
+    const meta = await _readMeta();
+    const entry = meta.find(s => s.id === sid);
+    if (!entry) throw new Error('Unknown session: ' + sid);
+    if (typeof name === 'string') entry.name = name.slice(0, 200);
+    if (typeof description === 'string') entry.description = description.slice(0, 1000);
+    entry.updatedAt = Date.now();
+    await _writeMeta(meta);
+    return entry;
+  }
+
+  async function deleteSession(sid) {
+    const allKeys = await keys();
+    for (const k of allKeys) {
+      if (typeof k === 'string' && k.startsWith(`s_${sid}_`)) await del(k);
+    }
+    const meta = await _readMeta();
+    const newMeta = meta.filter(s => s.id !== sid);
+    await _writeMeta(newMeta);
+    const current = await get('currentSessionId');
+    if (current === sid) {
+      if (newMeta.length > 0) {
+        await set('currentSessionId', newMeta[0].id);
+      } else {
+        await del('currentSessionId');
+        await _ensureUntitled();
+      }
+    }
+  }
+
+  async function exportSession(sid) {
+    const meta = await _readMeta();
+    const entry = meta.find(s => s.id === sid);
+    if (!entry) throw new Error('Unknown session: ' + sid);
+    const allKeys = await keys();
+    const payload = {};
+    const prefix = `s_${sid}_`;
+    for (const k of allKeys) {
+      if (typeof k === 'string' && k.startsWith(prefix)) {
+        payload[k.slice(prefix.length)] = await get(k);
+      }
+    }
+    return {
+      _format: 'omiclens.session.v1',
+      _exportedAt: new Date().toISOString(),
+      session: { ...entry },
+      data: payload,
+    };
+  }
+
+  async function importSession(json, opts) {
+    if (!json || json._format !== 'omiclens.session.v1') {
+      throw new Error('Not a valid OmicLens session file');
+    }
+    const newId = _uuid();
+    const now   = Date.now();
+    const orig  = json.session || {};
+    const opt   = opts || {};
+    const session = {
+      id: newId,
+      name: opt.name || (orig.name ? orig.name + ' (imported)' : 'Imported session'),
+      description: orig.description || '',
+      createdAt: now,
+      updatedAt: now,
+    };
+    const data = json.data || {};
+    for (const [localKey, value] of Object.entries(data)) {
+      await set(`s_${newId}_${localKey}`, value);
+    }
+    const meta = await _readMeta();
+    meta.push(session);
+    await _writeMeta(meta);
+    return session;
+  }
+
+  // ── Per-session data API (preserves the old function names) ──
+
   async function saveUserData(plotKey, ud) {
     try {
-      await set('ud_' + plotKey, ud);
-    } catch(e) {
-      console.warn('[Session] Could not save userData for', plotKey, e);
-    }
+      const sid = await getCurrentSessionId();
+      await set(`s_${sid}_ud_${plotKey}`, ud);
+      await _bumpUpdatedAt(sid);
+    } catch(e) { console.warn('[Session] saveUserData failed', e); }
   }
 
   async function loadAllUserData() {
     try {
+      const sid = await getCurrentSessionId();
       const allKeys = await keys();
+      const prefix  = `s_${sid}_ud_`;
       const result  = {};
       for (const k of allKeys) {
-        if (k.startsWith('ud_')) {
-          const plotKey = k.slice(3);
-          result[plotKey] = await get(k);
+        if (typeof k === 'string' && k.startsWith(prefix)) {
+          result[k.slice(prefix.length)] = await get(k);
         }
       }
       return result;
-    } catch(e) {
-      console.warn('[Session] Could not load userData', e);
-      return {};
-    }
+    } catch(e) { console.warn('[Session] loadAllUserData failed', e); return {}; }
   }
 
   async function deleteUserData(plotKey) {
-    try { await del('ud_' + plotKey); } catch(e) {}
+    try {
+      const sid = await getCurrentSessionId();
+      await del(`s_${sid}_ud_${plotKey}`);
+      await _bumpUpdatedAt(sid);
+    } catch(e) {}
   }
 
-  /** Persist app-level settings (palette, current plot). */
   async function saveAppState(state) {
     try {
-      await set('app_state', state);
-    } catch(e) {
-      console.warn('[Session] Could not save app state', e);
-    }
+      const sid = await getCurrentSessionId();
+      await set(`s_${sid}_app_state`, state);
+      await _bumpUpdatedAt(sid);
+    } catch(e) { console.warn('[Session] saveAppState failed', e); }
   }
 
   async function loadAppState() {
-    try { return await get('app_state'); }
-    catch(e) { return null; }
+    try {
+      const sid = await getCurrentSessionId();
+      return await get(`s_${sid}_app_state`);
+    } catch(e) { return null; }
   }
 
-  /**
-   * Persist report snapshots.
-   * Snapshots contain SVG strings and stats — safe to serialize.
-   */
   async function saveSnapshots(snaps) {
     try {
+      const sid = await getCurrentSessionId();
       const slim = {};
       for (const [k, v] of Object.entries(snaps)) {
         slim[k] = {
-          title:  v.title,
-          desc:   v.desc,
-          ts:     v.ts,
-          stats:  v.stats,
-          sigThr: v.sigThr,
-          w:      v.w,
-          h:      v.h,
-          // Save PNG data URL (primary thumbnail — restores full fidelity after refresh)
-          // Cap at 2MB per snapshot to avoid IDB quota issues
-          png:  v.png  && v.png.length  < 2097152 ? v.png  : '',
-          // Keep truncated SVG as fallback
-          svg:  v.svg  ? v.svg.slice(0, 102400)  : '',
+          title: v.title, desc: v.desc, ts: v.ts, stats: v.stats,
+          sigThr: v.sigThr, w: v.w, h: v.h,
+          png: v.png && v.png.length < 2097152 ? v.png : '',
+          svg: v.svg ? v.svg.slice(0, 102400) : '',
           data: v.data ? JSON.stringify(v.data).slice(0, 204800) : null,
           _isIntegration: v._isIntegration || false,
         };
       }
-      await set('report_snaps', slim);
+      await set(`s_${sid}_snaps`, slim);
+      await _bumpUpdatedAt(sid);
     } catch(e) {
-      // If storage quota exceeded, try saving without PNGs
       try {
+        const sid = await getCurrentSessionId();
         const slim2 = {};
         for (const [k, v] of Object.entries(snaps)) {
           slim2[k] = { title: v.title, desc: v.desc, ts: v.ts, stats: v.stats,
-            sigThr: v.sigThr, w: v.w, h: v.h, png: '', svg: v.svg ? v.svg.slice(0, 102400) : '',
+            sigThr: v.sigThr, w: v.w, h: v.h, png: '',
+            svg: v.svg ? v.svg.slice(0, 102400) : '',
             data: v.data ? JSON.stringify(v.data).slice(0, 204800) : null,
             _isIntegration: v._isIntegration || false };
         }
-        await set('report_snaps', slim2);
-      } catch(e2) {
-        console.warn('[Session] Could not save snapshots', e2);
-      }
+        await set(`s_${sid}_snaps`, slim2);
+      } catch(e2) { console.warn('[Session] saveSnapshots failed', e2); }
     }
   }
 
   async function loadSnapshots() {
     try {
-      const snaps = await get('report_snaps');
+      const sid   = await getCurrentSessionId();
+      const snaps = await get(`s_${sid}_snaps`);
       if (!snaps) return {};
-      // Re-parse data strings back to objects
       for (const [k, v] of Object.entries(snaps)) {
         if (v.data && typeof v.data === 'string') {
           try { v.data = JSON.parse(v.data); } catch(e) { v.data = null; }
@@ -174,8 +377,20 @@ const Session = (() => {
     } catch(e) { return {}; }
   }
 
-  /** Wipe all session data (user-facing "reset all" action). */
+  // Wipe data for the CURRENT session only (the rename of legacy clearAll).
   async function clearAll() {
+    try {
+      const sid = await getCurrentSessionId();
+      const allKeys = await keys();
+      for (const k of allKeys) {
+        if (typeof k === 'string' && k.startsWith(`s_${sid}_`)) await del(k);
+      }
+      await _bumpUpdatedAt(sid);
+    } catch(e) { console.warn('[Session] clearAll failed', e); }
+  }
+
+  // Wipe the entire database (every session, every key).
+  async function clearEverything() {
     try {
       const db  = await open();
       await new Promise((resolve, reject) => {
@@ -184,15 +399,18 @@ const Session = (() => {
         req.onsuccess = () => resolve();
         req.onerror   = e => reject(e.target.error);
       });
-    } catch(e) {
-      console.warn('[Session] clearAll failed', e);
-    }
+    } catch(e) { console.warn('[Session] clearEverything failed', e); }
   }
 
   return {
+    // Per-session data API (called by session-glue.js, sidebar.js)
     saveUserData, loadAllUserData, deleteUserData,
     saveAppState, loadAppState,
     saveSnapshots, loadSnapshots,
-    clearAll,
+    clearAll, clearEverything,
+    // Multi-session management
+    listSessions, getCurrentSessionId, getCurrentSession, setCurrentSessionId,
+    createSession, renameSession, deleteSession,
+    exportSession, importSession,
   };
 })();

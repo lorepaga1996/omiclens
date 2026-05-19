@@ -52,11 +52,20 @@ function injectSessionResetBtn() {
   const btn = document.createElement('button');
   btn.className = 'btn';
   btn.style.cssText = 'width:100%;font-size:10px;color:var(--muted);border-color:var(--border);';
-  btn.textContent = '\u{1F5D1} Clear session';
-  btn.title = 'Remove all saved CSVs and reset to demo mode';
+  btn.textContent = '\u{1F5D1} Clear this session';
+  btn.title = 'Wipe CSVs, snapshots, and palette of the current session';
 
   btn.addEventListener('click', async () => {
-    if (!confirm('Clear all saved data and reset to demo mode?')) return;
+    // Show current session name in the prompt so the user knows what's at stake
+    let sessName = 'this session';
+    try {
+      if (Session && typeof Session.getCurrentSession === 'function') {
+        const s = await Session.getCurrentSession();
+        if (s) sessName = '"' + s.name + '"';
+      }
+    } catch (e) {}
+    if (!confirm('Clear all data in ' + sessName + ' and reset to demo mode?\n\n' +
+                 'This affects only the current session. Other sessions are preserved.')) return;
     if (Session && typeof Session.clearAll === 'function') {
       await Session.clearAll();
     }

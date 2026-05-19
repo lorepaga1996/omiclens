@@ -29,6 +29,7 @@ import * as geneSearch from './ui/gene-search.js';
 import * as geneInspector from './ui/gene-inspector.js';
 import * as reportModal from './ui/report-modal.js';
 import * as sidebar from './ui/sidebar.js';
+import * as sessionsModal from './ui/sessions-modal.js';
 
 // ── Plot renderers (Step 4) ──────────────────────────────
 // Each plot module exports a single function with the same name; we
@@ -190,6 +191,14 @@ window.downloadReportHTML      = reportModal.downloadReportHTML;
 // onclick="toggleSec('sec-genomics', this)" in index.html
 window.toggleSec = sidebar.toggleSec;
 window.openSec   = sidebar.openSec;
+
+// ── Sessions modal bridge ────────────────────────────────
+window.openSessionsModal        = sessionsModal.openSessionsModal;
+window.closeSessionsModal       = sessionsModal.closeSessionsModal;
+window.handleSessionsOverlayClick = sessionsModal.handleSessionsOverlayClick;
+window.createNewSession         = sessionsModal.createNewSession;
+window.triggerSessionImport     = sessionsModal.triggerImport;
+window.handleSessionImportFile  = sessionsModal.handleImportFile;
 
 // ── Plot bridge (Step 4) ─────────────────────────────────
 // `core/ui-bootstrap.js` render() does `window[state.cur](box)` to render

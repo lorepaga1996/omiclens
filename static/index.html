@@ -376,6 +376,18 @@
     <span class="badge live" id="mode-badge">● demo mode</span>
   </div>
   <div style="display:flex;align-items:center;gap:10px">
+    <span id="current-session-badge"
+          onclick="openSessionsModal()"
+          title="Current session — click to manage"
+          style="font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);
+                 padding:5px 10px;border:1px solid var(--border);border-radius:6px;
+                 background:rgba(255,255,255,.02);cursor:pointer;max-width:160px;
+                 overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+                 transition:all .15s">Untitled</span>
+    <button class="header-report-btn" onclick="openSessionsModal()" title="Manage saved sessions" id="header-sessions-btn" style="background:rgba(255,190,0,.06);border-color:rgba(255,190,0,.28);color:#ffbe00">
+      <span class="header-report-icon">🗂</span>
+      <span class="header-report-label">Sessions</span>
+    </button>
     <button class="header-report-btn" onclick="openGeneSearch()" title="Search gene across all omics" id="header-gene-search-btn" style="background:rgba(180,77,255,.08);border-color:rgba(180,77,255,.28);color:#b44dff">
       <span class="header-report-icon">🔍</span>
       <span class="header-report-label">Gene Search</span>
@@ -578,6 +590,32 @@
         </button>
       </div>
       <div id="gs-cards"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Sessions modal ─────────────────────────────────────── -->
+<div id="sessions-modal" onclick="handleSessionsOverlayClick(event)">
+  <div id="sessions-box">
+    <div id="sessions-header">
+      <div>
+        <div class="sessions-title">Sessions</div>
+        <div class="sessions-subtitle">Each session stores its own CSVs, snapshots, and palette — all locally.</div>
+      </div>
+      <button class="sessions-close-btn" onclick="closeSessionsModal()" title="Close">✕</button>
+    </div>
+    <div id="sessions-toolbar">
+      <button class="sess-btn-primary" onclick="createNewSession()">+ New session</button>
+      <button class="sess-btn-secondary" onclick="triggerSessionImport()">↑ Import JSON</button>
+      <input type="file" id="sessions-import-input"
+             accept="application/json,.json"
+             style="display:none"
+             onchange="handleSessionImportFile(event)"/>
+    </div>
+    <div id="sessions-list">
+      <div style="padding:14px;color:var(--muted);font-size:11px;text-align:center;">
+        Loading…
+      </div>
     </div>
   </div>
 </div>
