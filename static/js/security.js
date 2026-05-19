@@ -235,3 +235,10 @@ const Security = (() => {
     buildOptions, buildColMapper, buildPreviewTable, buildDataBadge,
   };
 })();
+
+// Expose on window for ES modules that need to call Security.* from inside
+// the module body. A top-level `const` in a classic script does NOT become
+// a window property — we attach it explicitly.
+if (typeof window !== 'undefined') {
+  window.Security = Security;
+}

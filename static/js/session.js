@@ -428,3 +428,11 @@ const Session = (() => {
     exportSession, importSession,
   };
 })();
+
+// Expose on window so ES modules (boot.js, ui/sessions-modal.js, etc.)
+// can find it. A `const` at the top level of a classic script does NOT
+// become a window property automatically (unlike `var`) — so we attach
+// it explicitly. Without this, modules read `window.Session` as undefined.
+if (typeof window !== 'undefined') {
+  window.Session = Session;
+}
