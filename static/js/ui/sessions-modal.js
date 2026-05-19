@@ -169,11 +169,14 @@ async function switchSession(sid) {
     setCur(nextCur);
     setData(null);   // force re-fetch from userData / demo on next render
 
-    // Re-sync UI
+    // Re-sync UI: plot-btn elements use onclick="load('<plotkey>',this)".
+    // Parse that to identify each button's plot key.
     document.querySelectorAll('.plot-btn').forEach(b => {
       b.classList.remove('active', 'has-data');
-      if (b.dataset.k === nextCur) b.classList.add('active');
-      if (userData[b.dataset.k]) b.classList.add('has-data');
+      const m = (b.getAttribute('onclick') || '').match(/load\(['"]([^'"]+)['"]/);
+      const key = m ? m[1] : null;
+      if (key === nextCur)        b.classList.add('active');
+      if (key && userData[key])   b.classList.add('has-data');
     });
     const titleEl = document.getElementById('ptitle');
     const descEl  = document.getElementById('pdesc');
@@ -197,19 +200,59 @@ async function switchSession(sid) {
   }
 }
 
-// ── Rename ───────────────────────────────────────────────
+// ── Rename — inline edit of the name within the row ────────
 async function renameSessionUI(sid) {
   if (!Session) return;
   try {
-    const sessions = await Session.listSessions();
-    const entry = sessions.find(s => s.id === sid);
-    if (!entry) return;
-    const newName = prompt('Rename session:', entry.name);
-    if (!newName || newName.trim() === entry.name) return;
-    await Session.renameSession(sid, newName.trim());
-    if (sid === _currentSessionId) _currentSessionName = newName.trim();
-    await renderSessionsList();
-    notif('✓ Renamed');
+    const row = document.querySelector(`.sess-row[data-sid="${sid}"]`);
+    if (!row) return;
+    const nameEl = row.querySelector('.sess-row-name');
+    if (!nameEl || nameEl.querySelector('input')) return;   // already editing
+
+    const currentName = nameEl.textContent.trim().replace(/^●\s*/, '');
+    const isCurrent   = row.classList.contains('sess-current');
+
+    // Replace name display with an inline input
+    nameEl.innerHTML = '';
+    if (isCurrent) {
+      const dot = document.createElement('span');
+      dot.className = 'sess-dot';
+      dot.textContent = '●';
+      nameEl.appendChild(dot);
+      nameEl.appendChild(document.createTextNode(' '));
+    }
+    const input = document.createElement('input');
+    input.type  = 'text';
+    input.value = currentName;
+    input.style.cssText =
+      'background:transparent;border:none;outline:none;border-bottom:1px solid var(--accent);' +
+      "color:#d8e1f0;font-family:'Syne',sans-serif;font-size:13px;font-weight:600;" +
+      'min-width:200px;padding:2px 0;';
+    nameEl.appendChild(input);
+
+    const commit = async () => {
+      const newName = (input.value || '').trim();
+      if (!newName || newName === currentName) {
+        await renderSessionsList();
+        return;
+      }
+      try {
+        await Session.renameSession(sid, newName);
+        if (sid === _currentSessionId) _currentSessionName = newName;
+        await renderSessionsList();
+        notif('✓ Renamed to "' + newName + '"');
+      } catch (e) {
+        notif('⚠ Rename failed: ' + e.message);
+        await renderSessionsList();
+      }
+    };
+
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter')  { e.preventDefault(); commit(); }
+      if (e.key === 'Escape') { e.preventDefault(); renderSessionsList(); }
+    });
+    input.addEventListener('blur', commit);
+    setTimeout(() => { input.focus(); input.select(); }, 30);
   } catch (e) {
     notif('⚠ Rename failed: ' + e.message);
   }
@@ -289,19 +332,82 @@ async function deleteSessionUI(sid) {
 }
 
 // ── Create new session ───────────────────────────────────
+// Replaces the prompt() approach with an inline input row at the top
+// of the sessions list. prompt() can be silently blocked by some
+// browsers when fired from an active modal, especially with overlays
+// that use backdrop-filter.
 export async function createNewSession() {
-  if (!Session) return;
-  const name = prompt('Name for the new session:', 'New session');
-  if (!name || !name.trim()) return;
-  try {
-    const session = await Session.createSession(name.trim());
-    await switchSession(session.id);
-    // switchSession already closes the modal — but the user clicked
-    // "+ New" from inside the modal, so let's reopen to show the result.
-    await openSessionsModal();
-  } catch (e) {
-    notif('⚠ Could not create session: ' + e.message);
+  console.log('[sessions] createNewSession invoked, Session=', Session);
+  if (!Session) {
+    notif('⚠ Session storage not available');
+    return;
   }
+
+  const listEl = document.getElementById('sessions-list');
+  if (!listEl) return;
+
+  // Avoid creating multiple input rows if the user clicks twice
+  if (document.getElementById('sess-new-input')) {
+    document.getElementById('sess-new-input').focus();
+    return;
+  }
+
+  // Insert an "in-progress" creation row at the top of the list
+  const row = document.createElement('div');
+  row.className = 'sess-row sess-row-new';
+  row.style.cssText = 'background:rgba(77,159,255,.05);border-left:2px solid var(--accent);padding-left:20px;';
+  row.innerHTML = `
+    <div class="sess-row-main">
+      <input id="sess-new-input" type="text" placeholder="Name your session…"
+             style="width:100%;background:transparent;border:none;outline:none;
+                    color:#d8e1f0;font-family:'Syne',sans-serif;font-size:13px;
+                    font-weight:600;padding:2px 0;"/>
+      <div class="sess-row-meta" style="margin-top:4px;">
+        Press Enter to create, Esc to cancel
+      </div>
+    </div>
+    <div class="sess-row-actions">
+      <button class="sess-btn sess-load" data-act="confirm" title="Create">✓ Create</button>
+      <button class="sess-btn"            data-act="cancel"  title="Cancel">✕</button>
+    </div>
+  `;
+  listEl.insertBefore(row, listEl.firstChild);
+
+  const input = row.querySelector('#sess-new-input');
+  const confirmBtn = row.querySelector('[data-act="confirm"]');
+  const cancelBtn  = row.querySelector('[data-act="cancel"]');
+
+  const cancel = () => { row.remove(); };
+
+  const commit = async () => {
+    const name = (input.value || '').trim();
+    if (!name) {
+      input.focus();
+      input.style.borderBottom = '1px solid var(--red)';
+      setTimeout(() => { input.style.borderBottom = ''; }, 700);
+      return;
+    }
+    try {
+      const session = await Session.createSession(name);
+      await switchSession(session.id);
+      // Re-open modal to show the new state
+      await openSessionsModal();
+    } catch (e) {
+      console.error('[sessions] create failed', e);
+      notif('⚠ Could not create session: ' + e.message);
+      cancel();
+    }
+  };
+
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter')  { e.preventDefault(); commit(); }
+    if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+  });
+  confirmBtn.addEventListener('click', commit);
+  cancelBtn.addEventListener('click', cancel);
+
+  // Focus immediately so the user can just start typing
+  setTimeout(() => input.focus(), 50);
 }
 
 // ── Boot: sync the badge on app start ────────────────────
