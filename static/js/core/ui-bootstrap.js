@@ -227,6 +227,46 @@ export function openUpload() {
   document.getElementById('file-input').value = '';
   setParsedCSV(null);
   buildColMapper(null);
+  populateExampleDatasets(state.cur);
+}
+
+async function populateExampleDatasets(plotKey) {
+  const section = document.getElementById('example-data-section');
+  const list    = document.getElementById('example-data-list');
+  if (!section || !list) return;
+  list.innerHTML = '';
+  section.style.display = 'none';
+  if (typeof window.getDatasetsForPlot !== 'function') return;
+  try {
+    const datasets = await window.getDatasetsForPlot(plotKey);
+    if (!datasets || datasets.length === 0) return;
+    for (const d of datasets) {
+      const btn = document.createElement('button');
+      btn.className = 'btn';
+      btn.style.cssText = "background:rgba(255,190,0,.06);border-color:rgba(255,190,0,.25);" +
+                          "color:#ffbe00;font-family:'DM Mono',monospace;font-size:10px;" +
+                          "padding:8px 12px;text-align:left;line-height:1.4;";
+      btn.innerHTML =
+        `<div style="font-weight:600;color:#ffbe00;margin-bottom:2px">${_escHTML(d.short_title || d.title || '')}</div>` +
+        `<div style="font-size:9px;color:#7a8aa8;font-style:italic">Modeled on: ${_escHTML(d.modeled_on || 'literature')}</div>`;
+      btn.title = d.description || '';
+      btn.addEventListener('click', () => {
+        if (typeof window.loadExampleDataset === 'function') {
+          closeUpload();
+          window.loadExampleDataset(plotKey, d.path);
+        }
+      });
+      list.appendChild(btn);
+    }
+    section.style.display = '';
+  } catch (e) {
+    console.warn('[example-data] could not load:', e.message);
+  }
+}
+
+function _escHTML(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
 export function closeUpload() {

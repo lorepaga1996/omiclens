@@ -1,0 +1,61 @@
+{
+  "_format": "omiclens.example_data.v1",
+  "_disclaimer": "SYNTHETIC datasets, statistically simulated and anchored to real Alzheimer disease risk loci from Kunkle 2019, Bellenguez 2022, and Mathys 2019. Gene identities are real; numeric values are generated.",
+  "datasets": {
+    "manhattan/ad_gwas_synthetic.csv": {
+      "plot": "manhattan",
+      "title": "Alzheimer GWAS (synthetic, IGAP-style)",
+      "short_title": "AD GWAS",
+      "description": "Synthetic genome-wide association results modeled on Kunkle et al. 2019 IGAP stage-1 meta-analysis. Peak loci match published AD risk genes.",
+      "modeled_on": "Kunkle BW et al. Nat Genet 2019; 51:414",
+      "columns": [
+        "rsid",
+        "chr",
+        "pos",
+        "pvalue",
+        "gene"
+      ],
+      "n_rows": 10363,
+      "synthetic": true
+    },
+    "volcano/ad_rnaseq_synthetic.csv": {
+      "plot": "volcano",
+      "title": "AD vs Control bulk RNA-seq (synthetic, ROSMAP-style)",
+      "short_title": "AD RNA-seq",
+      "description": "Synthetic DE results modeled on bulk DLPFC RNA-seq from ROSMAP. Microglia/immune up, synaptic down.",
+      "modeled_on": "Mostafavi S et al. Nat Neurosci 2018; 21:811",
+      "columns": [
+        "gene",
+        "log2FC",
+        "padj",
+        "baseMean"
+      ],
+      "n_rows": 7630,
+      "synthetic": true
+    },
+    "heatmap/ad_expression_synthetic.csv": {
+      "plot": "heatmap",
+      "title": "Top DE genes expression (synthetic, ROSMAP-style)",
+      "short_title": "AD Heatmap",
+      "description": "50 top DE genes \u00d7 36 samples (18 AD, 18 control). Coherent with the volcano dataset.",
+      "modeled_on": "Mathys H et al. Nature 2019; 570:332",
+      "columns": [
+        "gene",
+        "Control_01..18",
+        "AD_01..18"
+      ],
+      "n_genes": 50,
+      "n_samples": 36,
+      "synthetic": true
+    }
+  },
+  "bundle": {
+    "name": "Alzheimer disease \u2014 coherent demo bundle",
+    "description": "Three synthetic AD-like datasets sharing the same gene list, demonstrating cross-omics linking.",
+    "datasets": [
+      "manhattan/ad_gwas_synthetic.csv",
+      "volcano/ad_rnaseq_synthetic.csv",
+      "heatmap/ad_expression_synthetic.csv"
+    ]
+  }
+}

@@ -529,6 +529,17 @@
         <div class="dname" id="file-name"></div>
       </div>
 
+      <div id="example-data-section" style="display:none;margin-top:14px;padding:12px 14px;
+           background:rgba(255,190,0,.04);border:1px solid rgba(255,190,0,.18);border-radius:8px;">
+        <div style="font-size:9px;letter-spacing:2px;text-transform:uppercase;color:#ffbe00;margin-bottom:6px;">
+          ✨ Or load an example dataset
+        </div>
+        <div id="example-data-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+        <div style="font-size:9px;color:var(--muted);margin-top:8px;font-style:italic;line-height:1.4;">
+          Example datasets are synthetic, anchored to real AD risk genes from the literature.
+        </div>
+      </div>
+
       <div id="col-mapper-wrap" style="display:none">
         <div class="col-mapper">
           <h3>Map columns</h3>
@@ -606,16 +617,12 @@
     </div>
     <div id="sessions-toolbar">
       <button class="sess-btn-primary" onclick="createNewSession()">+ New session</button>
+      <button class="sess-btn-secondary" onclick="loadExampleBundle().then(closeSessionsModal)" title="Create a new session with the synthetic AD demo bundle">✨ New from example</button>
       <button class="sess-btn-secondary" onclick="triggerSessionImport()">↑ Import JSON</button>
-      <input type="file" id="sessions-import-input"
-             accept="application/json,.json"
-             style="display:none"
-             onchange="handleSessionImportFile(event)"/>
+      <input type="file" id="sessions-import-input" accept="application/json,.json" style="display:none" onchange="handleSessionImportFile(event)"/>
     </div>
     <div id="sessions-list">
-      <div style="padding:14px;color:var(--muted);font-size:11px;text-align:center;">
-        Loading…
-      </div>
+      <div style="padding:14px;color:var(--muted);font-size:11px;text-align:center;">Loading…</div>
     </div>
   </div>
 </div>

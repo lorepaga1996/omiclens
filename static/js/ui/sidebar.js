@@ -22,8 +22,7 @@ import {
 import { _plotSnapshots, _updateReportBadge } from './report-modal.js';
 
 // Session.* lives in session.js (classic script — global)
-// Session is read lazily — see ui/sessions-modal.js getSession() for rationale.
-function getSession() { return (typeof window !== 'undefined' && window.Session) || null; }
+const Session = (typeof window !== 'undefined' && window.Session) || null;
 
 // ── Public: accordion section helpers ────────────────────
 export function toggleSec(id, hdr) {
@@ -53,22 +52,13 @@ function injectSessionResetBtn() {
   const btn = document.createElement('button');
   btn.className = 'btn';
   btn.style.cssText = 'width:100%;font-size:10px;color:var(--muted);border-color:var(--border);';
-  btn.textContent = '\u{1F5D1} Clear this session';
-  btn.title = 'Wipe CSVs, snapshots, and palette of the current session';
+  btn.textContent = '\u{1F5D1} Clear session';
+  btn.title = 'Remove all saved CSVs and reset to demo mode';
 
   btn.addEventListener('click', async () => {
-    // Show current session name in the prompt so the user knows what's at stake
-    let sessName = 'this session';
-    try {
-      if (Session && typeof getSession().getCurrentSession === 'function') {
-        const s = await getSession().getCurrentSession();
-        if (s) sessName = '"' + s.name + '"';
-      }
-    } catch (e) {}
-    if (!confirm('Clear all data in ' + sessName + ' and reset to demo mode?\n\n' +
-                 'This affects only the current session. Other sessions are preserved.')) return;
-    if (Session && typeof getSession().clearAll === 'function') {
-      await getSession().clearAll();
+    if (!confirm('Clear all saved data and reset to demo mode?')) return;
+    if (Session && typeof Session.clearAll === 'function') {
+      await Session.clearAll();
     }
     for (const k of Object.keys(userData)) delete userData[k];
     Object.keys(_plotSnapshots).forEach(k => delete _plotSnapshots[k]);

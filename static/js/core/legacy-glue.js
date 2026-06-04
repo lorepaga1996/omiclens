@@ -17,8 +17,7 @@ import { notif } from './utils.js';
 import { handleFile } from './ui-bootstrap.js';
 import { _sessionSave } from './session-glue.js';
 
-// Session is read lazily — see ui/sessions-modal.js getSession() for rationale.
-function getSession() { return (typeof window !== 'undefined' && window.Session) || null; }
+const Session = (typeof window !== 'undefined' && window.Session) || null;
 
 // ── DRAG AND DROP ────────────────────────────────────
 if (typeof document !== 'undefined') {
@@ -63,16 +62,16 @@ export function installPersistenceDecorators() {
   window.clearData = async function() {
     const key = state.cur;
     _origClearData();
-    if (Session && typeof getSession().deleteUserData === 'function') {
-      await getSession().deleteUserData(key);
+    if (Session && typeof Session.deleteUserData === 'function') {
+      await Session.deleteUserData(key);
     }
     await _sessionSave();
   };
   const _origBuildPals = window.buildPals;
   window.buildPals = function() {
     _origBuildPals();
-    if (Session && typeof getSession().saveAppState === 'function') {
-      getSession().saveAppState({ cur: state.cur, PAL: state.PAL }).catch(() => {});
+    if (Session && typeof Session.saveAppState === 'function') {
+      Session.saveAppState({ cur: state.cur, PAL: state.PAL }).catch(() => {});
     }
   };
 }

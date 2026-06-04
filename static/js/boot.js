@@ -30,6 +30,7 @@ import * as geneInspector from './ui/gene-inspector.js';
 import * as reportModal from './ui/report-modal.js';
 import * as sidebar from './ui/sidebar.js';
 import * as sessionsModal from './ui/sessions-modal.js';
+import * as exampleData from './ui/example-data.js';
 
 // ── Plot renderers (Step 4) ──────────────────────────────
 // Each plot module exports a single function with the same name; we
@@ -193,12 +194,19 @@ window.toggleSec = sidebar.toggleSec;
 window.openSec   = sidebar.openSec;
 
 // ── Sessions modal bridge ────────────────────────────────
-window.openSessionsModal        = sessionsModal.openSessionsModal;
-window.closeSessionsModal       = sessionsModal.closeSessionsModal;
+window.openSessionsModal          = sessionsModal.openSessionsModal;
+window.closeSessionsModal         = sessionsModal.closeSessionsModal;
 window.handleSessionsOverlayClick = sessionsModal.handleSessionsOverlayClick;
-window.createNewSession         = sessionsModal.createNewSession;
-window.triggerSessionImport     = sessionsModal.triggerImport;
-window.handleSessionImportFile  = sessionsModal.handleImportFile;
+window.createNewSession           = sessionsModal.createNewSession;
+window.triggerSessionImport       = sessionsModal.triggerImport;
+window.handleSessionImportFile    = sessionsModal.handleImportFile;
+window.updateCurrentSessionBadge  = sessionsModal.updateCurrentSessionBadge;
+
+// ── Example datasets bridge ──────────────────────────────
+window.loadExampleDataset = exampleData.loadExampleDataset;
+window.loadExampleBundle  = exampleData.loadExampleBundle;
+window.getDatasetsForPlot = exampleData.getDatasetsForPlot;
+window.getExampleMeta     = exampleData.getExampleMeta;
 
 // ── Plot bridge (Step 4) ─────────────────────────────────
 // `core/ui-bootstrap.js` render() does `window[state.cur](box)` to render

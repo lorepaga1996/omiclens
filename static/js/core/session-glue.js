@@ -26,8 +26,7 @@ import {
   _plotSnapshots, _updateReportBadge,
 } from '../ui/report-modal.js';
 
-// Session is read lazily — see ui/sessions-modal.js getSession() for rationale.
-function getSession() { return (typeof window !== 'undefined' && window.Session) || null; }
+const Session = (typeof window !== 'undefined' && window.Session) || null;
 
 export function deleteCurrentData() {
   if (!userData[state.cur]) return;
@@ -56,15 +55,15 @@ export function deleteCurrentData() {
 // ══════════════════════════════════════════════════════
 export async function _sessionSave() {
   for (const [key, ud] of Object.entries(userData)) {
-    if (ud) await getSession().saveUserData(key, ud);
+    if (ud) await Session.saveUserData(key, ud);
   }
-  await getSession().saveAppState({ cur: state.cur, PAL: state.PAL });
-  await getSession().saveSnapshots(_plotSnapshots);
+  await Session.saveAppState({ cur: state.cur, PAL: state.PAL });
+  await Session.saveSnapshots(_plotSnapshots);
 }
 
 export async function _sessionRestore() {
   try {
-    const saved = await getSession().loadAllUserData();
+    const saved = await Session.loadAllUserData();
     let anyRestored = false;
     for (const [key, ud] of Object.entries(saved)) {
       if (ud && ud.raw) {
@@ -75,7 +74,7 @@ export async function _sessionRestore() {
         if (btn) btn.classList.add('has-state.data');
       }
     }
-    const appState = await getSession().loadAppState();
+    const appState = await Session.loadAppState();
     const validPlots = {manhattan:1,volcano:1,heatmap:1,umap:1,lollipop:1,rainfall:1,
       chromhmm:1,chipseq:1,cpgvolcano:1,protein3d:1,protvolcano:1,
       ppi:1,metvolcano:1,upset:1,spatial_viewer:1};
@@ -96,7 +95,7 @@ export async function _sessionRestore() {
         }
       }
     }
-    const snaps = await getSession().loadSnapshots();
+    const snaps = await Session.loadSnapshots();
     for (const [k, v] of Object.entries(snaps)) _plotSnapshots[k] = v;
     _updateReportBadge();
     buildCtrls(state.cur); buildPals(); render(); updateDataBadge();
